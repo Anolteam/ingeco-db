@@ -1,0 +1,21 @@
+# Fichiers volumineux générés automatiquement
+donnees_ingeco_100k.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environnements virtuels
+venv/
+.venv/
+env/
+
+# Fichiers temporaires et éditeurs
+.DS_Store
+Thumbs.db
+*.swp
+*.kate-swp
+*~
+.idea/
+.vscode/

@@ -1,0 +1,79 @@
+services:
+  # ============================================================================
+  # 1. SERVEUR DE BASE DE DONNÉES (MariaDB 10.11)
+  # ============================================================================
+  db:
+    image: mariadb:10.11
+    container_name: ingeco_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password_93
+      MYSQL_DATABASE: ingeco_connect
+      MYSQL_USER: ingeco_user
+      MYSQL_PASSWORD: ingeco_secret
+    ports:
+      - "3306:3306"
+    volumes:
+      # Exécution automatique du schéma DDL au tout premier démarrage
+      - ./schema_ingeco_connect.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ingeco_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  # ============================================================================
+  # 2. CONTENEUR PYTHON (Exécute AUTOMATIQUEMENT les 2 scripts l'un après l'autre)
+  # ============================================================================
+  python_app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ingeco_python
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: ingeco_user
+      DB_PASSWORD: ingeco_secret
+      DB_NAME: ingeco_connect
+    volumes:
+      # Monte le dossier actuel pour sauvegarder directement le .json généré sur la machine
+      - ./:/app
+    command: >
+      sh -c "echo '=============================================================' &&
+             echo 'ÉTAPE1/2 : Génération du JSON (100 000 enregistrements)...' &&
+             echo '=============================================================' &&
+             python3 generate_dataset.py &&
+             echo '' &&
+             echo '=============================================================' &&
+             echo ' ÉTAPE 2/2 : Insertion automatique en base de données...' &&
+             echo '=============================================================' &&
+             python3 load_dataset.py &&
+             echo '' &&
+             echo '=============================================================' &&
+             echo ' SUCCÈS : Les 2 scripts Python ont terminé avec succès !' &&
+             echo '============================================================='"
+
+  # ============================================================================
+  # 3. INTERFACE PHPMYADMIN (Visualisation des tables et des 100 000 lignes)
+  # ============================================================================
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    container_name: ingeco_phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      MYSQL_ROOT_PASSWORD: root_password_93
+    ports:
+      - "8080:80"
+
+volumes:
+  ingeco_db_data:
